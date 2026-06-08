@@ -10,6 +10,32 @@ use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::io::{AsyncWriteExt, stdin, stdout};
 
+/// ANSI 颜色代码
+mod colors {
+    pub const RESET: &str = "\x1b[0m";
+    pub const BOLD: &str = "\x1b[1m";
+    pub const DIM: &str = "\x1b[2m";
+    
+    // 前景色
+    pub const BLACK: &str = "\x1b[30m";
+    pub const RED: &str = "\x1b[31m";
+    pub const GREEN: &str = "\x1b[32m";
+    pub const YELLOW: &str = "\x1b[33m";
+    pub const BLUE: &str = "\x1b[34m";
+    pub const MAGENTA: &str = "\x1b[35m";
+    pub const CYAN: &str = "\x1b[36m";
+    pub const WHITE: &str = "\x1b[37m";
+    
+    // 亮色前景
+    pub const BRIGHT_RED: &str = "\x1b[91m";
+    pub const BRIGHT_GREEN: &str = "\x1b[92m";
+    pub const BRIGHT_YELLOW: &str = "\x1b[93m";
+    pub const BRIGHT_BLUE: &str = "\x1b[94m";
+    pub const BRIGHT_MAGENTA: &str = "\x1b[95m";
+    pub const BRIGHT_CYAN: &str = "\x1b[96m";
+    pub const BRIGHT_WHITE: &str = "\x1b[97m";
+}
+
 /// NL2Shell 命令行参数
 #[derive(Debug, Parser)]
 #[command(
@@ -88,16 +114,17 @@ impl CliRunner {
         let stdin = stdin();
 
         // 打印欢迎信息 (使用 ASCII 字符)
-        stdout.write_all(b"+------------------------------------------------------+\n").await?;
-        stdout.write_all(b"|  NL2Shell Interactive Mode                          |\n").await?;
-        stdout.write_all(b"|  Input 'exit' to quit, 'help' for help             |\n").await?;
-        stdout.write_all(b"+------------------------------------------------------+\n").await?;
+        stdout.write_all(format!("{}┌─────────────────────────────────────────────────────────────┐\n", colors::CYAN).as_bytes()).await?;
+        stdout.write_all(format!("{}│  NL2Shell Interactive Mode                                │\n", colors::CYAN).as_bytes()).await?;
+        stdout.write_all(format!("{}│  Input 'exit' to quit, 'help' for help                   │\n", colors::CYAN).as_bytes()).await?;
+        stdout.write_all(format!("{}└─────────────────────────────────────────────────────────────┘\n{}", colors::CYAN, colors::RESET).as_bytes()).await?;
 
         let mut lines = BufReader::new(stdin).lines();
         let mut history: Vec<String> = Vec::new();
 
         loop {
-            stdout.write_all(b"nl2shell> ").await?;
+            // 使用绿色提示符
+            stdout.write_all(format!("{}nl2shell> {} ", colors::BRIGHT_GREEN, colors::RESET).as_bytes()).await?;
             stdout.flush().await?;
 
             match lines.next_line().await {
@@ -110,7 +137,7 @@ impl CliRunner {
 
                     match trimmed {
                         "exit" | "quit" | "q" => {
-                            stdout.write_all(b"Goodbye!\n").await?;
+                            stdout.write_all(format!("{}Goodbye!{}\n", colors::CYAN, colors::RESET).as_bytes()).await?;
                             break;
                         }
                         "help" | "?" => {
@@ -118,7 +145,7 @@ impl CliRunner {
                         }
                         "history" | "hist" => {
                             for (i, cmd) in history.iter().enumerate() {
-                                stdout.write_all(format!("{}: {}\n", i + 1, cmd).as_bytes()).await?;
+                                stdout.write_all(format!("{}{}:{} {}\n", colors::DIM, i + 1, colors::RESET, cmd).as_bytes()).await?;
                             }
                         }
                         _ => {
@@ -129,7 +156,7 @@ impl CliRunner {
                 }
                 Ok(None) => break,
                 Err(e) => {
-                    stdout.write_all(format!("Error: {}\n", e).as_bytes()).await?;
+                    stdout.write_all(format!("{}Error: {}{}\n", colors::BRIGHT_RED, colors::RESET, e).as_bytes()).await?;
                 }
             }
         }
@@ -139,17 +166,20 @@ impl CliRunner {
 
     /// 打印帮助信息
     async fn print_help(&self, stdout: &mut tokio::io::Stdout) -> tokio::io::Result<()> {
-        let help_text = r#"
-Available commands:
-  exit, quit, q   - Exit interactive mode
-  help, ?         - Show this help
-  history, hist   - Show command history
+        let help_text = format!(
+            r#"
+{0}Available commands:{1}
+  {2}exit{1}, {2}quit{1}, {2}q{1}   - Exit interactive mode
+  {2}help{1}, {2}?{1} - Show this help
+  {2}history{1}, {2}hist{1} - Show command history
 
-Examples:
+{0}Examples:{1}
   nl2shell> View files in current directory
   nl2shell> Find log files containing error
   nl2shell> Kill all nginx processes
-"#;
+"#,
+            colors::BOLD, colors::RESET, colors::BRIGHT_GREEN
+        );
         stdout.write_all(help_text.as_bytes()).await?;
         Ok(())
     }
@@ -161,52 +191,63 @@ Examples:
         confirm: bool,
         stdout: &mut tokio::io::Stdout,
     ) -> Result<()> {
-        // 打印正在转换
-        stdout.write_all(format!("[Converting...] \"{}\" -> ", query).as_bytes()).await?;
+        // 打印正在转换 (黄色提示)
+        stdout.write_all(format!("{}🔄 Converting...{} ", colors::BRIGHT_YELLOW, colors::RESET).as_bytes()).await?;
+        stdout.write_all(format!("\"{}\" -> ", query).as_bytes()).await?;
         stdout.flush().await?;
 
         match self.engine.process(query).await {
             Ok(result) => {
-                // 打印转换后的命令
-                stdout.write_all(format!("[{}]\n\n", result.command).as_bytes()).await?;
+                // 打印转换后的命令 (绿色)
+                stdout.write_all(format!("{}───────────────────────────────\n", colors::DIM).as_bytes()).await?;
+                stdout.write_all(format!("{}命令:{} {}{}{}\n", 
+                    colors::BOLD, colors::RESET, 
+                    colors::BRIGHT_GREEN, result.command, colors::RESET
+                ).as_bytes()).await?;
+                stdout.write_all(format!("{}风险:{} {}low{}\n", 
+                    colors::DIM, colors::RESET,
+                    colors::BRIGHT_GREEN, colors::RESET
+                ).as_bytes()).await?;
+                stdout.write_all(format!("{}───────────────────────────────\n\n", colors::DIM).as_bytes()).await?;
                 stdout.flush().await?;
 
                 // 如果需要确认
                 if confirm {
-                    stdout.write_all(b"Execute this command? (y/N): ").await?;
+                    stdout.write_all(format!("{}⚠️  Execute this command? (y/N): {}", colors::BRIGHT_YELLOW, colors::RESET).as_bytes()).await?;
                     stdout.flush().await?;
 
                     let mut confirm_lines = BufReader::new(tokio::io::stdin()).lines();
                     match confirm_lines.next_line().await {
                         Ok(Some(answer)) if answer.to_lowercase() == "y" => {}
                         _ => {
-                            stdout.write_all(b"Cancelled\n").await?;
+                            stdout.write_all(format!("{}Cancelled{}\n", colors::DIM, colors::RESET).as_bytes()).await?;
                             return Ok(());
                         }
                     }
                 }
 
                 // 执行命令
-                stdout.write_all(b"[Executing command]\n").await?;
-                stdout.write_all(b"---\n").await?;
+                stdout.write_all(format!("{}▶️ Executing command{}\n", colors::BRIGHT_CYAN, colors::RESET).as_bytes()).await?;
+                stdout.write_all(format!("{}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━{}\n", colors::DIM, colors::RESET).as_bytes()).await?;
                 stdout.flush().await?;
 
                 match self.engine.execute(&result.command).await {
                     Ok(output) => {
+                        // 标准输出用白色
                         stdout.write_all(output.stdout.as_bytes()).await?;
                         if !output.stderr.is_empty() {
-                            stdout.write_all(b"[STDERR] ").await?;
-                            stdout.write_all(output.stderr.as_bytes()).await?;
+                            // 标准错误用红色
+                            stdout.write_all(format!("{}{}{}", colors::BRIGHT_RED, output.stderr, colors::RESET).as_bytes()).await?;
                         }
-                        stdout.write_all(b"\n").await?;
+                        stdout.write_all(format!("\n{}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━{}\n", colors::DIM, colors::RESET).as_bytes()).await?;
                     }
                     Err(e) => {
-                        stdout.write_all(format!("Execution failed: {}\n", e).as_bytes()).await?;
+                        stdout.write_all(format!("{}❌ Execution failed: {}{}\n", colors::BRIGHT_RED, colors::RESET, e).as_bytes()).await?;
                     }
                 }
             }
             Err(e) => {
-                stdout.write_all(format!("Translation failed: {}\n", e).as_bytes()).await?;
+                stdout.write_all(format!("{}❌ Translation failed: {}{}\n", colors::BRIGHT_RED, colors::RESET, e).as_bytes()).await?;
             }
         }
 
@@ -217,13 +258,16 @@ Examples:
     pub async fn run_query(&self, query: &str) -> Result<()> {
         let result = self.engine.process_and_execute(query).await?;
 
-        println!("\nQuery: {}", result.query);
-        println!("Command: {}", result.command);
-        println!("Risk: {}", result.risk_level);
+        println!();
+        println!("{}Query:{} {}", colors::BOLD, colors::RESET, result.query);
+        println!("{}Command:{} {}{}{}", colors::BOLD, colors::RESET, colors::BRIGHT_GREEN, result.command, colors::RESET);
+        println!("{}Risk:{} {}", colors::BOLD, colors::RESET, result.risk_level);
 
         if let Some(output) = result.output {
-            println!("\n--- Output ---");
+            println!();
+            println!("{}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━{}", colors::DIM, colors::RESET);
             print!("{}", output.format(true));
+            println!("{}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━{}", colors::DIM, colors::RESET);
         }
 
         Ok(())
@@ -231,7 +275,7 @@ Examples:
 
     /// 显示配置
     pub fn show_config(&self) {
-        println!("Current config:");
+        println!("{}Current config:{}", colors::BOLD, colors::RESET);
         println!("  Provider: {}", self.config.general.default_provider);
         println!("  Model: {}", self.config.general.default_model);
         println!("  Output Format: {}", self.config.general.output_format);
