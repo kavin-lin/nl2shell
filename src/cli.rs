@@ -165,6 +165,35 @@ impl CliRunner {
                                 stdout.write_all(format!("{}{}:{} {}\n", colors::DIM, i + 1, colors::RESET, cmd).as_bytes()).await?;
                             }
                         }
+                        _ if trimmed.starts_with("cd ") => {
+                            // 处理 cd 命令
+                            let path = trimmed.trim_start_matches("cd ").trim();
+                            if path.is_empty() {
+                                // cd 到 home目录
+                                if let Some(home) = dirs::home_dir() {
+                                    match std::env::set_current_dir(&home) {
+                                        Ok(_) => {
+                                            stdout.write_all(format!("{}Changed directory to ~{}\n", colors::BRIGHT_GREEN, colors::RESET).as_bytes()).await?;
+                                        }
+                                        Err(e) => {
+                                            stdout.write_all(format!("{}❌ Failed to change directory: {}{}\n", colors::BRIGHT_RED, colors::RESET, e).as_bytes()).await?;
+                                        }
+                                    }
+                                }
+                            } else {
+                                match std::env::set_current_dir(path) {
+                                    Ok(_) => {
+                                        let new_dir = std::env::current_dir()
+                                            .map(|p| p.to_string_lossy().to_string())
+                                            .unwrap_or_else(|_| "?".to_string());
+                                        stdout.write_all(format!("{}Changed directory to {}{}\n", colors::BRIGHT_GREEN, new_dir, colors::RESET).as_bytes()).await?;
+                                    }
+                                    Err(e) => {
+                                        stdout.write_all(format!("{}❌ Failed to change directory: {}{}\n", colors::BRIGHT_RED, colors::RESET, e).as_bytes()).await?;
+                                    }
+                                }
+                            }
+                        }
                         _ => {
                             history.push(trimmed.to_string());
                             self.process_query(trimmed, confirm, &mut stdout).await?;
@@ -189,6 +218,7 @@ impl CliRunner {
   {2}exit{1}, {2}quit{1}, {2}q{1}   - Exit interactive mode
   {2}help{1}, {2}?{1} - Show this help
   {2}history{1}, {2}hist{1} - Show command history
+  {2}cd <path>{1} - Change directory
 
 {0}Examples:{1}
   nl2shell> View files in current directory
