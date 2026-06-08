@@ -278,18 +278,49 @@ impl CliRunner {
                 stdout.write_all(format!("{}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━{}\n", colors::DIM, colors::RESET).as_bytes()).await?;
                 stdout.flush().await?;
 
-                match self.engine.execute(&result.command).await {
-                    Ok(output) => {
-                        // 标准输出用白色
-                        stdout.write_all(output.stdout.as_bytes()).await?;
-                        if !output.stderr.is_empty() {
-                            // 标准错误用红色
-                            stdout.write_all(format!("{}{}{}", colors::BRIGHT_RED, output.stderr, colors::RESET).as_bytes()).await?;
+                // 检查是否是 cd 命令
+                let trimmed_cmd = result.command.trim();
+                if trimmed_cmd.starts_with("cd ") || trimmed_cmd == "cd" {
+                    let path = if trimmed_cmd == "cd" {
+                        dirs::home_dir().map(|p| p.to_string_lossy().to_string())
+                    } else {
+                        Some(trimmed_cmd.trim_start_matches("cd ").to_string())
+                    };
+                    
+                    if let Some(path) = path {
+                        let target = std::path::Path::new(&path);
+                        let final_path = if path.starts_with('/') {
+                            target.to_path_buf()
+                        } else {
+                            std::env::current_dir().unwrap_or_default().join(target)
+                        };
+                        
+                        match std::env::set_current_dir(&final_path) {
+                            Ok(_) => {
+                                let new_dir = std::env::current_dir()
+                                    .map(|p| p.to_string_lossy().to_string())
+                                    .unwrap_or_else(|_| "?".to_string());
+                                stdout.write_all(format!("{}Changed directory to {}{}\n", colors::BRIGHT_GREEN, new_dir, colors::RESET).as_bytes()).await?;
+                            }
+                            Err(e) => {
+                                stdout.write_all(format!("{}❌ Failed to change directory: {}{}\n", colors::BRIGHT_RED, colors::RESET, e).as_bytes()).await?;
+                            }
                         }
-                        stdout.write_all(format!("\n{}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━{}\n", colors::DIM, colors::RESET).as_bytes()).await?;
                     }
-                    Err(e) => {
-                        stdout.write_all(format!("{}❌ Execution failed: {}{}\n", colors::BRIGHT_RED, colors::RESET, e).as_bytes()).await?;
+                } else {
+                    match self.engine.execute(&result.command).await {
+                        Ok(output) => {
+                            // 标准输出用白色
+                            stdout.write_all(output.stdout.as_bytes()).await?;
+                            if !output.stderr.is_empty() {
+                                // 标准错误用红色
+                                stdout.write_all(format!("{}{}{}", colors::BRIGHT_RED, output.stderr, colors::RESET).as_bytes()).await?;
+                            }
+                            stdout.write_all(format!("\n{}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━{}\n", colors::DIM, colors::RESET).as_bytes()).await?;
+                        }
+                        Err(e) => {
+                            stdout.write_all(format!("{}❌ Execution failed: {}{}\n", colors::BRIGHT_RED, colors::RESET, e).as_bytes()).await?;
+                        }
                     }
                 }
             }
@@ -312,6 +343,15 @@ impl CliRunner {
 
         // 检查是否是 cd 命令
         if result.command.starts_with("cd ") || result.command == "cd" {
+            println!();
+            println!("{}⚠️  注意: 单次查询模式无法永久改变 shell 目录{}",
+                colors::BRIGHT_YELLOW, colors::RESET);
+            println!("{}   cd 命令只在 nl2shell 进程内有效{}",
+                colors::DIM, colors::RESET);
+            println!("{}   如需真正切换目录, 请使用交互式模式: ./nl2shell interactive{}",
+                colors::DIM, colors::RESET);
+            
+            //仍然执行 cd 以便在当前进程内切换
             let path = if result.command == "cd" {
                 dirs::home_dir().map(|p| p.to_string_lossy().to_string())
             } else {
@@ -319,7 +359,6 @@ impl CliRunner {
             };
             
             if let Some(path) = path {
-                // 解析相对路径
                 let target = std::path::Path::new(&path);
                 let final_path = if path.starts_with('/') {
                     target.to_path_buf()
@@ -333,11 +372,12 @@ impl CliRunner {
                             .map(|p| p.to_string_lossy().to_string())
                             .unwrap_or_else(|_| "?".to_string());
                         println!();
-                        println!("{}Changed directory to {}{}", colors::BRIGHT_GREEN, new_dir, colors::RESET);
+                        println!("{}Changed directory to {}{} (仅对当前 nl2shell 进程有效)",
+                            colors::BRIGHT_GREEN, new_dir, colors::RESET);
                     }
                     Err(e) => {
                         println!();
-                        println!("{}❌ Failed to change directory: {}{}", colors::BRIGHT_RED, colors::RESET, e);
+                       println!("{}❌ Failed to change directory: {}{}", colors::BRIGHT_RED, colors::RESET, e);
                     }
                 }
             }
