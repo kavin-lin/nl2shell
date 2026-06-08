@@ -123,8 +123,25 @@ impl CliRunner {
         let mut history: Vec<String> = Vec::new();
 
         loop {
-            // 使用绿色提示符
-            stdout.write_all(format!("{}nl2shell> {} ", colors::BRIGHT_GREEN, colors::RESET).as_bytes()).await?;
+            // 获取当前路径并显示
+            let current_dir = std::env::current_dir()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_else(|_| "?".to_string());
+            
+            // 使用绿色提示符，显示 nl2shell 和当前路径
+            //格式: [nl2shell /path/to/dir]>
+            let prompt = format!(
+                "{}[{}nl2shell{} {}{}{}]{}> {} ",
+                colors::DIM,
+                colors::BRIGHT_GREEN,
+                colors::DIM,
+                colors::CYAN,
+                current_dir,
+                colors::RESET,
+                colors::DIM,
+                colors::RESET
+            );
+            stdout.write_all(prompt.as_bytes()).await?;
             stdout.flush().await?;
 
             match lines.next_line().await {
