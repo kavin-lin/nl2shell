@@ -310,6 +310,40 @@ impl CliRunner {
         println!("{}Command:{} {}{}{}", colors::BOLD, colors::RESET, colors::BRIGHT_GREEN, result.command, colors::RESET);
         println!("{}Risk:{} {}", colors::BOLD, colors::RESET, result.risk_level);
 
+        // 检查是否是 cd 命令
+        if result.command.starts_with("cd ") || result.command == "cd" {
+            let path = if result.command == "cd" {
+                dirs::home_dir().map(|p| p.to_string_lossy().to_string())
+            } else {
+                Some(result.command.trim_start_matches("cd ").to_string())
+            };
+            
+            if let Some(path) = path {
+                // 解析相对路径
+                let target = std::path::Path::new(&path);
+                let final_path = if path.starts_with('/') {
+                    target.to_path_buf()
+                } else {
+                    std::env::current_dir().unwrap_or_default().join(target)
+                };
+                
+                match std::env::set_current_dir(&final_path) {
+                    Ok(_) => {
+                        let new_dir = std::env::current_dir()
+                            .map(|p| p.to_string_lossy().to_string())
+                            .unwrap_or_else(|_| "?".to_string());
+                        println!();
+                        println!("{}Changed directory to {}{}", colors::BRIGHT_GREEN, new_dir, colors::RESET);
+                    }
+                    Err(e) => {
+                        println!();
+                        println!("{}❌ Failed to change directory: {}{}", colors::BRIGHT_RED, colors::RESET, e);
+                    }
+                }
+            }
+            return Ok(());
+        }
+
         if let Some(output) = result.output {
             println!();
             println!("{}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━{}", colors::DIM, colors::RESET);
