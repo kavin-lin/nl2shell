@@ -110,10 +110,13 @@ impl AIProvider for MinimaxProvider {
             return Err(Nl2ShellError::ApiError(format!("API 请求失败: {} - {}", status, body)));
         }
 
-        let api_response: MinimaxResponse = response
-            .json()
-            .await
-            .map_err(|e| Nl2ShellError::InvalidResponse(e.to_string()))?;
+        let body_text = response.text().await.map_err(|e| Nl2ShellError::InvalidResponse(e.to_string()))?;
+        
+        // Debug:打印 API 响应
+        tracing::debug!("API response: {}", body_text);
+        
+        let api_response: MinimaxResponse = serde_json::from_str(&body_text)
+            .map_err(|e| Nl2ShellError::InvalidResponse(format!("JSON解析失败: {} - body: {}", e, body_text)))?;
 
         // 提取命令
         let command = api_response
